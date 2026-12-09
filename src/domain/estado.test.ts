@@ -33,6 +33,20 @@ describe('sorteo por tandas', () => {
     expect([gajos[0].filtro, gajos[1].filtro]).toEqual(['filtro1', 'filtro2']);
   });
 
+  it('quien gana sale de la rueda y los demás se quedan', () => {
+    const e = reducer(estadoInicial(), ganar(F1[0], 'filtro1'));
+    const gajos = gajosRueda(e);
+    expect(gajos).toHaveLength(36);
+    expect(gajos.map((g) => g.nombre)).not.toContain(F1[0]);
+  });
+
+  it('sin "un premio por persona" el ganador sigue en la rueda', () => {
+    let e = reducer(estadoInicial(), { tipo: 'ALTERNAR_RETIRO' });
+    e = reducer(e, ganar(F1[0], 'filtro1'));
+    expect(gajosRueda(e)).toHaveLength(37);
+    expect(gajosRueda(e)[0]).toMatchObject({ nombre: F1[0], gano: true, elegible: true });
+  });
+
   it('no registra a alguien del filtro que no juega', () => {
     const e0 = estadoInicial();
     expect(reducer(e0, ganar(F2[0], 'filtro2'))).toBe(e0);
@@ -65,6 +79,7 @@ describe('sorteo por tandas', () => {
     }
     expect(e.ganadores).toHaveLength(10);
     expect([...new Set(orden)]).toEqual(['Tanda 1', 'Tanda 2', 'Tanda 3', 'Tanda 4']);
+    expect(gajosRueda(e)).toHaveLength(27);
     expect(gajosRueda(e).some((g) => g.elegible)).toBe(false);
   });
 

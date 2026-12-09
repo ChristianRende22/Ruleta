@@ -3,7 +3,7 @@
  * el control con azar criptográfico). Recibe el índice y gira hasta ahí.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { calcularRotacionFinal, indiceEnPuntero, normalizar } from '../domain/sorteo';
+import { calcularRotacionFinal, indiceEnPuntero } from '../domain/sorteo';
 import type { Giro } from '../domain/pantalla';
 
 const RADIO = 240;
@@ -53,7 +53,8 @@ export function Ruleta({ nombres, giro, onTermino, onTick, className = '' }: Pro
     primeraCarga.current = false;
     if (!giro || giro.id === procesado.current || n === 0) return;
     procesado.current = giro.id;
-    if (giro.n !== n) console.warn('El giro se calculó con otra cantidad de nombres', giro.n, n);
+    // Giro viejo calculado con otra rueda (ya salió el ganador o cambió la tanda): no se puede ubicar
+    if (giro.n !== n || giro.indice >= n) return;
 
     // Al abrir la pantalla con un giro viejo, se deja quieta en ese gajo (sin animar)
     const final = calcularRotacionFinal(rotacionRef.current, giro.indice, n, { vueltas: esPrimera ? 0 : 7, desfase: giro.desfase });
@@ -102,16 +103,20 @@ export function Ruleta({ nombres, giro, onTermino, onTick, className = '' }: Pro
       const [x0, y0] = punto(a0, RADIO);
       const [x1, y1] = punto(a0 + s, RADIO);
       const medio = a0 + s / 2;
-      const izquierda = normalizar(medio) > 90 && normalizar(medio) < 270; // voltear texto para que se lea
-      return { nombre, color, d: `M0 0 L${x0} ${y0} A${RADIO} ${RADIO} 0 ${s > 180 ? 1 : 0} 1 ${x1} ${y1} Z`, medio, izquierda, fs };
+      // Todos los nombres en el mismo sentido: del centro hacia el borde
+      return { nombre, color, d: `M0 0 L${x0} ${y0} A${RADIO} ${RADIO} 0 ${s > 180 ? 1 : 0} 1 ${x1} ${y1} Z`, medio, fs };
     });
   }, [nombres, n]);
 
-  // Hub y puntero escalan con el tamaño de la rueda (sirve igual para 820 px o la vista previa de 360 px)
+  // Hub y puntero escalan con el tamaño de la rueda (sirve igual para 820 px o la vista previa de 360 px).
+  // Se centran sin `translate` ni `aspect-ratio`: los navegadores viejos (Smart TV) no los soportan
+  // y el centro y el puntero quedaban corridos.
   return (
-    <div className={`ruleta relative aspect-square ${animando ? 'girando' : ''} ${className}`}>
+    <div className={`ruleta relative ${animando ? 'girando' : ''} ${className}`}>
+      {/* Cuadrado: el padding en % se calcula con el ancho */}
+      <div className="pt-[100%]" aria-hidden="true" />
       {/* Puntero dorado (diseño Stitch) */}
-      <svg className="pointer-events-none absolute -top-[2%] left-1/2 z-20 w-[6.5%] -translate-x-1/2" viewBox="0 0 52 58" fill="none" aria-hidden="true">
+      <svg className="pointer-events-none absolute -top-[2%] left-[46.75%] z-20 w-[6.5%]" viewBox="0 0 52 58" fill="none" aria-hidden="true">
         <path d="M26 55L6 14C4.2 10.2 6.9 5.5 11.2 5.5H40.8C45.1 5.5 47.8 10.2 46 14L26 55Z" fill={COLORES.dorado} stroke={COLORES.noche} strokeWidth={3} />
         <circle cx={26} cy={17} r={5} fill={COLORES.noche} />
       </svg>
@@ -138,15 +143,14 @@ export function Ruleta({ nombres, giro, onTermino, onTick, className = '' }: Pro
             <g transform={`rotate(${g.medio})`}>
               <text
                 x={RADIO - 14} y={0} fill={g.color.texto} fontSize={g.fs} fontFamily="Raleway, sans-serif" fontWeight={600}
-                textAnchor={g.izquierda ? 'start' : 'end'} dominantBaseline="central"
-                transform={g.izquierda ? `rotate(180 ${RADIO - 14} 0)` : undefined}
+                textAnchor="end" dominantBaseline="central"
               >{g.nombre}</text>
             </g>
           </g>
         ))}
       </svg>
       {/* Centro: Azul Noche con anillo dorado y "10 AÑOS" */}
-      <svg className="pointer-events-none absolute left-1/2 top-1/2 z-10 w-[19%] -translate-x-1/2 -translate-y-1/2" viewBox="0 0 160 160" aria-hidden="true">
+      <svg className="pointer-events-none absolute left-[40.5%] top-[40.5%] z-10 h-[19%] w-[19%]" viewBox="0 0 160 160" aria-hidden="true">
         <circle cx={80} cy={80} r={76} fill={COLORES.noche} stroke={COLORES.dorado} strokeWidth={6} />
         <text x={80} y={78} textAnchor="middle" fill={COLORES.dorado} fontFamily="'Playfair Display', serif" fontSize={40} fontWeight={500}>10</text>
         <text x={80} y={106} textAnchor="middle" fill={COLORES.dorado} fontFamily="Raleway, sans-serif" fontSize={17} fontWeight={700} letterSpacing={3}>AÑOS</text>

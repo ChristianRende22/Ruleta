@@ -4,7 +4,7 @@
  */
 import type { CSSProperties } from 'react';
 
-const C = { profundo: '#1F5A96', principal: '#3A87C9', dorado: '#D4B26A', plateado: '#C9D3DE' } as const;
+const C = { profundo: '#1F5A96', principal: '#3A87C9', dorado: '#D4B26A', plateado: '#C9D3DE', celeste: '#A9D1F2', nieve: '#F7F9FC' } as const;
 
 /** Guirnalda fina con luces doradas a lo ancho de la pantalla. */
 export function Guirnalda({ className = '' }: { className?: string }) {
@@ -56,6 +56,99 @@ export function Nieve({ cantidad = 32, confeti = false, className = 'fixed' }: {
         };
         const color = esConfeti ? 'rounded-sm bg-dorado-suave/80' : i % 2 ? 'rounded-full bg-plateado/40' : 'rounded-full bg-blanco-nieve/50';
         return <span key={i} className={`cae absolute ${color}`} style={estilo} />;
+      })}
+    </div>
+  );
+}
+
+/**
+ * Explosión de confeti desde el centro: cada papelito sale disparado hacia
+ * afuera y luego cae por gravedad. Posiciones deterministas (ángulo áureo),
+ * solo colores de la paleta. Se anima con `transform` para que funcione
+ * también en navegadores viejos.
+ */
+export function Confeti({ cantidad = 110 }: { cantidad?: number }) {
+  const colores = [C.dorado, C.celeste, C.nieve, C.principal, C.dorado, C.plateado];
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden" aria-hidden="true">
+      {Array.from({ length: cantidad }, (_, i) => {
+        const angulo = (i * 137.5 * Math.PI) / 180;
+        const distancia = 22 + ((i * 37) % 38); // en vmin
+        const ancho = 7 + (i % 4) * 2;
+        const estilo = {
+          left: '50%',
+          top: '45%',
+          width: ancho,
+          height: i % 5 === 0 ? ancho : ancho * 1.8,
+          background: colores[i % colores.length],
+          borderRadius: i % 5 === 0 ? '50%' : 2,
+          animationDuration: `${3.4 + (i % 6) * 0.35}s`,
+          animationDelay: `${(i % 8) * 0.025}s`,
+          '--dx': `${(Math.cos(angulo) * distancia).toFixed(1)}vmin`,
+          '--dy': `${(Math.sin(angulo) * distancia - 12).toFixed(1)}vmin`,
+          '--giro': `${(i % 2 ? 1 : -1) * (360 + (i % 7) * 120)}deg`,
+        } as CSSProperties;
+        return <span key={i} className="estalla absolute" style={estilo} />;
+      })}
+    </div>
+  );
+}
+
+/**
+ * Esferas navideñas colgando de la guirnalda en los costados, con un vaivén
+ * suave. Tamaños en vmin para que escalen igual en horizontal y en vertical.
+ * Cada SVG lleva sus propios degradados (ids únicos por índice).
+ */
+const ESFERAS = [
+  // lado, posición desde el borde (%), largo del hilo (vmin), diámetro (vmin), color, oscuro
+  { lado: 'left', x: 3, hilo: 6, tam: 9, color: C.dorado, sombra: C.profundo },
+  { lado: 'left', x: 10.5, hilo: 17, tam: 6.5, color: C.principal, sombra: '#0E2A4A' },
+  { lado: 'left', x: 16, hilo: 3, tam: 5, color: C.plateado, sombra: C.profundo },
+  { lado: 'right', x: 3, hilo: 12, tam: 8, color: C.principal, sombra: '#0E2A4A' },
+  { lado: 'right', x: 10, hilo: 4, tam: 6, color: C.dorado, sombra: C.profundo },
+  { lado: 'right', x: 15.5, hilo: 19, tam: 5, color: C.celeste, sombra: C.profundo },
+] as const;
+
+export function Esferas({ className = '' }: { className?: string }) {
+  return (
+    <div className={`pointer-events-none absolute inset-x-0 top-0 z-0 ${className}`} aria-hidden="true">
+      {ESFERAS.map((e, i) => {
+        const id = `esfera-${i}`;
+        const estilo: CSSProperties = {
+          [e.lado]: `${e.x}%`,
+          top: 14,
+          width: `${e.tam}vmin`,
+          animationDuration: `${5 + (i % 3) * 1.3}s`,
+          animationDelay: `${-i * 0.9}s`,
+        };
+        // viewBox: 100 de ancho; el hilo ocupa la parte de arriba
+        const hilo = (e.hilo / e.tam) * 100;
+        return (
+          <div key={id} className="columpio absolute" style={estilo}>
+            <svg className="block w-full" viewBox={`0 0 100 ${hilo + 118}`} fill="none">
+              <defs>
+                <radialGradient id={`${id}-brillo`} cx="35%" cy="30%" r="75%">
+                  <stop offset="0" stopColor={C.nieve} />
+                  <stop offset="0.28" stopColor={e.color} />
+                  <stop offset="1" stopColor={e.sombra} />
+                </radialGradient>
+              </defs>
+              {/* Hilo */}
+              <line x1={50} y1={0} x2={50} y2={hilo + 4} stroke={C.plateado} strokeWidth={1.5} opacity={0.7} />
+              {/* Argolla y tapa */}
+              <circle cx={50} cy={hilo + 4} r={4} stroke={C.dorado} strokeWidth={2} />
+              <rect x={40} y={hilo + 7} width={20} height={12} rx={2} fill={C.dorado} />
+              <path d={`M41 ${hilo + 11}H59M41 ${hilo + 15}H59`} stroke={C.profundo} strokeWidth={1} opacity={0.5} />
+              {/* Esfera */}
+              <circle cx={50} cy={hilo + 67} r={48} fill={`url(#${id}-brillo)`} />
+              {/* Franja decorativa */}
+              <path d={`M5 ${hilo + 60}Q50 ${hilo + 78} 95 ${hilo + 60}`} stroke={e.color === C.dorado ? C.nieve : C.dorado} strokeWidth={3} opacity={0.75} />
+              <path d={`M7 ${hilo + 74}Q50 ${hilo + 92} 93 ${hilo + 74}`} stroke={e.color === C.dorado ? C.nieve : C.dorado} strokeWidth={1.5} strokeDasharray="2 5" strokeLinecap="round" opacity={0.75} />
+              {/* Reflejo */}
+              <ellipse cx={33} cy={hilo + 46} rx={9} ry={14} transform={`rotate(35 33 ${hilo + 46})`} fill={C.nieve} opacity={0.45} />
+            </svg>
+          </div>
+        );
       })}
     </div>
   );

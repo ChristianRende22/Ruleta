@@ -18,14 +18,15 @@ describe('proyectarPantalla', () => {
     expect(d.premiosPendientes).toBe(10);
   });
 
-  it('marca con ★ a quien ya ganó y conserva el giro anterior', () => {
+  it('saca de la rueda a quien ya ganó y conserva el giro anterior', () => {
     const nombre = FILTROS.filtro1.participantes[0];
     const e = reducer(estadoInicial(), {
       tipo: 'REGISTRAR_GANADOR', nombre, filtro: 'filtro1', conPremio: true, id: 'g1', fechaISO: '2026-12-20T20:00:00Z',
     });
     const giro = { id: 'x', indice: 0, n: 37, desfase: 0 };
     const d = proyectarPantalla(e, { ...proyectarPantalla(e), giro });
-    expect(d.nombres[0]).toBe('★ Damaris Santo');
+    expect(d.nombres).toHaveLength(36);
+    expect(d.nombres).not.toContain('Damaris Santo');
     expect(d.ganadores[0]).toEqual({ id: 'g1', nombre: 'Damaris Santo', premio: 'Premio 1' });
     expect(d.giro).toEqual(giro);
   });

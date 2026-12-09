@@ -73,10 +73,17 @@ export function esElegible(e: EstadoSorteo, nombre: string, filtro: FiltroId): b
   return !(e.retiroAutomatico && yaGano(e, nombre));
 }
 
+/**
+ * La rueda muestra a todos (los dos filtros intercalados) para que el público
+ * no sepa qué grupo juega en cada tanda; solo la tanda activa es elegible.
+ * Con "un premio por persona" activo, quien ya ganó sale de la rueda y los
+ * demás gajos se reparten el espacio.
+ */
 export function gajosRueda(e: EstadoSorteo): Gajo[] {
-  const f1 = e.participantes.filtro1.map((nombre): { nombre: string; filtro: FiltroId } => ({ nombre, filtro: 'filtro1' }));
-  const f2 = e.participantes.filtro2.map((nombre): { nombre: string; filtro: FiltroId } => ({ nombre, filtro: 'filtro2' }));
-  return intercalar(f1, f2).map((g) => ({ ...g, elegible: esElegible(e, g.nombre, g.filtro), gano: yaGano(e, g.nombre) }));
+  const sigue = (nombre: string) => !(e.retiroAutomatico && yaGano(e, nombre));
+  const de = (filtro: FiltroId) => e.participantes[filtro].filter(sigue).map((nombre) => ({ nombre, filtro }));
+  return intercalar(de('filtro1'), de('filtro2'))
+    .map((g) => ({ ...g, elegible: esElegible(e, g.nombre, g.filtro), gano: yaGano(e, g.nombre) }));
 }
 
 // ---------------- Reducer ----------------
