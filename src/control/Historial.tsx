@@ -4,7 +4,7 @@ import { formatearNombre } from '../domain/sorteo';
 import type { Accion, EstadoSorteo } from '../domain/tipos';
 import { Icono } from '../ui/Icono';
 
-interface Props { estado: EstadoSorteo; despachar: (a: Accion) => Promise<void> }
+interface Props { estado: EstadoSorteo; despachar: (a: Accion) => Promise<unknown> }
 
 /** CSV con comillas escapadas y BOM para que Excel respete tildes y ñ. */
 export function ganadoresACsv(estado: EstadoSorteo): string {
@@ -62,9 +62,9 @@ export function Historial({ estado, despachar }: Props) {
       <div className="grid grid-cols-2 gap-3">
         <button type="button" disabled={total === 0} onClick={() => descargarCsv(estado)}
           className="min-h-[48px] rounded-full border border-plateado text-label-lg font-bold transition-colors hover:border-dorado-suave hover:text-dorado-suave">Exportar CSV</button>
-        <button type="button" onClick={() => { if (confirm('Esto borra ganadores, tandas y listados editados. ¿Seguro?')) void despachar({ tipo: 'REINICIAR' }); }}
+        <button type="button" onClick={() => { if (confirm('Se borran los ganadores y todos los premios vuelven a estar disponibles. Las tandas, premios y personas que editaste se conservan. ¿Seguro?')) void despachar({ tipo: 'REINICIAR' }); }}
           className="flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-dorado-suave text-label-lg font-bold text-dorado-suave transition-colors hover:bg-dorado-suave hover:text-azul-noche">
-          <Icono nombre="warning" className="text-[20px]" />Reiniciar todo
+          <Icono nombre="warning" className="text-[20px]" />Reiniciar sorteo
         </button>
       </div>
     </div>

@@ -149,7 +149,11 @@ export function reducer(estado: EstadoSorteo, accion: Accion): EstadoSorteo {
     case 'ALTERNAR_RETIRO':
       return { ...estado, retiroAutomatico: !estado.retiroAutomatico };
 
-    case 'REINICIAR':
-      return estadoInicial();
+    case 'REINICIAR': {
+      // Empieza el sorteo de nuevo SIN perder lo editado: se conservan personas,
+      // tandas, premios y opciones; solo se borran ganadores y entregas.
+      const tandas = estado.tandas.map((t) => ({ ...t, premios: t.premios.map((p) => ({ ...p, entregado: false })) }));
+      return activarTanda({ ...estado, tandas, ganadores: [] }, tandas[0] ?? null);
+    }
   }
 }

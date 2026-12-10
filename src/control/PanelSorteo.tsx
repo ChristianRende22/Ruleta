@@ -22,7 +22,7 @@ interface Props {
   pantalla: DatosPantalla | null;
   pendiente: Resultado | null;
   guardando: boolean;
-  despachar: (a: Accion) => Promise<void>;
+  despachar: (a: Accion) => Promise<unknown>;
   girar: () => Promise<void>;
   confirmar: () => Promise<void>;
   descartar: () => Promise<void>;

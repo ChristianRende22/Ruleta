@@ -5,7 +5,7 @@ import { parsearLista } from '../domain/sorteo';
 import type { Accion, EstadoSorteo, FiltroId } from '../domain/tipos';
 import type { Dispositivo } from '../hooks/useDispositivo';
 
-interface Props { dispositivo: Dispositivo; estado: EstadoSorteo; despachar: (a: Accion) => Promise<void> }
+interface Props { dispositivo: Dispositivo; estado: EstadoSorteo; despachar: (a: Accion) => Promise<boolean> }
 
 const IDS: FiltroId[] = ['filtro1', 'filtro2'];
 
@@ -19,12 +19,22 @@ export function Participantes({ dispositivo, estado, despachar }: Props) {
 
   // Un solo Guardar para ambos listados (como en el diseño)
   const guardar = async () => {
-    for (const f of IDS) await despachar({ tipo: 'ACTUALIZAR_PARTICIPANTES', filtro: f, nombres: parsearLista(textos[f]) });
+    for (const f of IDS) {
+      if (!await despachar({ tipo: 'ACTUALIZAR_PARTICIPANTES', filtro: f, nombres: parsearLista(textos[f]) })) {
+        setMensaje('No se pudo guardar. Revisa la conexión e intenta de nuevo.');
+        return;
+      }
+    }
     setMensaje('✓ Listados guardados');
   };
   const restaurar = async () => {
     if (!confirm('¿Restaurar los dos listados tal como vienen en el Excel?')) return;
-    for (const f of IDS) await despachar({ tipo: 'RESTAURAR_EXCEL', filtro: f });
+    for (const f of IDS) {
+      if (!await despachar({ tipo: 'RESTAURAR_EXCEL', filtro: f })) {
+        setMensaje('No se pudo restaurar. Revisa la conexión e intenta de nuevo.');
+        return;
+      }
+    }
     setTextos({ filtro1: FILTROS.filtro1.participantes.join('\n'), filtro2: FILTROS.filtro2.participantes.join('\n') });
     setMensaje('✓ Listados del Excel restaurados');
   };

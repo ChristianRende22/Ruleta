@@ -21,11 +21,22 @@ export function useControlSorteo(habilitado: boolean) {
   const [pantalla, setPantalla] = useState<DatosPantalla | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  // Refs para leer siempre el último valor dentro de callbacks async
+  // Refs con el último valor, actualizadas JUNTO con el state (no al renderizar):
+  // así una acción que va justo después de otra ya parte del estado nuevo.
   const estadoRef = useRef(estado);
   const pantallaRef = useRef(pantalla);
-  estadoRef.current = estado;
-  pantallaRef.current = pantalla;
+  const aplicarEstado = useCallback((e: EstadoSorteo) => { estadoRef.current = e; setEstado(e); }, []);
+  const aplicarPantalla = useCallback((p: DatosPantalla) => { pantallaRef.current = p; setPantalla(p); }, []);
+  // Cola: los guardados van uno detrás de otro, nunca dos a la vez
+  const cola = useRef<Promise<unknown>>(Promise.resolve());
+  const enCola = useCallback(<T,>(tarea: () => Promise<T>): Promise<T> => {
+    const corrida = cola.current.then(tarea);
+    cola.current = corrida.catch(() => undefined);
+    return corrida;
+  }, []);
+  // Marcas de tiempo de lo que escribió ESTE dispositivo: su eco por realtime se
+  // ignora (ya está aplicado y, si llega tarde, revertiría un cambio más nuevo)
+  const propios = useRef(new Set<number>());
 
   // Carga inicial (y siembra con el Excel si la base está vacía) + realtime
   useEffect(() => {
@@ -34,46 +45,53 @@ export function useControlSorteo(habilitado: boolean) {
     (async () => {
       try {
         let e = await leerPrivado();
-        if (!e) { e = estadoInicial(); await guardarPrivado(e); }
+        if (!e) { e = estadoInicial(); propios.current.add(await guardarPrivado(e)); }
         let p = await leerPantalla();
-        if (!p) { p = proyectarPantalla(e); await guardarPantalla(p); }
-        if (vivo) { setEstado(e); setPantalla(p); }
+        if (!p) { p = proyectarPantalla(e); propios.current.add(await guardarPantalla(p)); }
+        if (vivo) { aplicarEstado(e); aplicarPantalla(p); }
       } catch (err) {
         if (vivo) setError((err as Error).message);
       }
     })();
     // Si controlas desde dos dispositivos, ambos se mantienen sincronizados
-    const c1 = suscribirPrivado((e) => setEstado(e));
-    const c2 = suscribirPantalla((p) => setPantalla(p));
+    const c1 = suscribirPrivado((e, t) => { if (!propios.current.has(t)) aplicarEstado(e); });
+    const c2 = suscribirPantalla((p, t) => { if (!propios.current.has(t)) aplicarPantalla(p); });
     return () => { vivo = false; c1(); c2(); };
-  }, [habilitado]);
+  }, [habilitado, aplicarEstado, aplicarPantalla]);
 
-  /** Guarda privado y pantalla. Si falla, avisa y no deja la UI en un estado a medias. */
-  const persistir = useCallback(async (e: EstadoSorteo, p: DatosPantalla) => {
+  /**
+   * Guarda privado y pantalla. Devuelve si se guardó; si falla, avisa y la UI
+   * sigue mostrando lo último que sí quedó guardado.
+   */
+  const persistir = useCallback(async (e: EstadoSorteo, p: DatosPantalla): Promise<boolean> => {
     setGuardando(true);
     setError(null);
     try {
-      await guardarPrivado(e);
-      await guardarPantalla(p);
-      setEstado(e);
-      setPantalla(p);
+      propios.current.add(await guardarPrivado(e));
+      aplicarEstado(e);
+      propios.current.add(await guardarPantalla(p));
+      aplicarPantalla(p);
+      return true;
     } catch (err) {
       setError(`No se pudo guardar: ${(err as Error).message}`);
+      return false;
     } finally {
       setGuardando(false);
     }
-  }, []);
+  }, [aplicarEstado, aplicarPantalla]);
 
-  const despachar = useCallback(async (accion: Accion) => {
+  const despachar = useCallback((accion: Accion) => enCola(async () => {
     const e = estadoRef.current;
-    if (!e) return;
+    if (!e) return false;
     const nuevo = reducer(e, accion);
-    await persistir(nuevo, proyectarPantalla(nuevo, pantallaRef.current));
-  }, [persistir]);
+    // Al reiniciar también se limpia la pantalla (sin giro ni ganador anterior)
+    const anterior = accion.tipo === 'REINICIAR' ? null : pantallaRef.current;
+    return persistir(nuevo, proyectarPantalla(nuevo, anterior));
+  }), [enCola, persistir]);
 
   const pendiente = pantalla?.resultado?.estado === 'pendiente' ? pantalla.resultado : null;
 
-  const girar = useCallback(async () => {
+  const girar = useCallback(() => enCola(async () => {
     const e = estadoRef.current;
     if (!e || pantallaRef.current?.resultado?.estado === 'pendiente') return;
     const r = crearGiro(e, nuevoId());
@@ -89,29 +107,35 @@ export function useControlSorteo(habilitado: boolean) {
         estado: 'pendiente',
       },
     });
-  }, [persistir]);
+  }), [enCola, persistir]);
 
   /** La persona está: se registra como ganadora del premio en juego. */
-  const confirmar = useCallback(async () => {
+  const confirmar = useCallback(() => enCola(async () => {
     const e = estadoRef.current;
     const p = pantallaRef.current;
     if (!e || !p?.giro || p.resultado?.estado !== 'pendiente') return;
     // El gajo sale del mismo estado con que se calculó el giro (no cambia hasta confirmar)
-    const gajo = gajosRueda(e)[p.giro.indice];
+    const gajos = gajosRueda(e);
+    const gajo = gajos[p.giro.indice];
+    // Si la rueda cambió desde el giro (p. ej. se editaron personas), no se puede saber quién era
+    if (!gajo || gajos.length !== p.giro.n) {
+      setError('La ruleta cambió después del giro. Marca "No está" y vuelve a girar.');
+      return;
+    }
     const nuevo = reducer(e, {
       tipo: 'REGISTRAR_GANADOR', nombre: gajo.nombre, filtro: gajo.filtro, conPremio: true,
       id: nuevoId(), fechaISO: new Date().toISOString(),
     });
     await persistir(nuevo, proyectarPantalla(nuevo, { ...p, resultado: { ...p.resultado, estado: 'confirmado' } }));
-  }, [persistir]);
+  }), [enCola, persistir]);
 
   /** La persona no está: se descarta y se puede volver a girar. */
-  const descartar = useCallback(async () => {
+  const descartar = useCallback(() => enCola(async () => {
     const e = estadoRef.current;
     const p = pantallaRef.current;
     if (!e || !p?.resultado) return;
     await persistir(e, { ...p, resultado: { ...p.resultado, estado: 'descartado' } });
-  }, [persistir]);
+  }), [enCola, persistir]);
 
   return { estado, pantalla, pendiente, error, guardando, despachar, girar, confirmar, descartar };
 }

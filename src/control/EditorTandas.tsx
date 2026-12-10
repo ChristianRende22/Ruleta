@@ -19,7 +19,7 @@ const clonar = (e: EstadoSorteo): TandaBorrador[] => e.tandas.map((t) => ({
 }));
 const premioVacio = (): PremioBorrador => ({ id: null, nombre: '', descripcion: '', entregado: false });
 
-interface Props { dispositivo: Dispositivo; estado: EstadoSorteo; despachar: (a: Accion) => Promise<void> }
+interface Props { dispositivo: Dispositivo; estado: EstadoSorteo; despachar: (a: Accion) => Promise<boolean> }
 
 export function EditorTandas({ dispositivo, estado, despachar }: Props) {
   const [borrador, setBorrador] = useState<TandaBorrador[]>(() => clonar(estado));
@@ -41,7 +41,10 @@ export function EditorTandas({ dispositivo, estado, despachar }: Props) {
   const guardar = async () => {
     const { tandas, errores } = validarTandas(borrador as TandaEntrada[]);
     if (errores.length) { setMensaje({ tipo: 'error', texto: errores.join(' ') }); return; }
-    await despachar({ tipo: 'ACTUALIZAR_TANDAS', tandas });
+    if (!await despachar({ tipo: 'ACTUALIZAR_TANDAS', tandas })) {
+      setMensaje({ tipo: 'error', texto: 'No se pudo guardar. Revisa la conexión e intenta de nuevo.' });
+      return;
+    }
     setSucio(false);
     setMensaje({ tipo: 'ok', texto: '✓ Tandas guardadas' });
   };

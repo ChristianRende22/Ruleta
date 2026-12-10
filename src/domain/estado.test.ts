@@ -123,3 +123,26 @@ describe('editor de tandas', () => {
     expect(e.participantes.filtro2).toHaveLength(18);
   });
 });
+
+describe('reiniciar el sorteo', () => {
+  it('borra ganadores y entregas pero conserva tandas, premios, personas y opciones editadas', () => {
+    let e = reducer(estadoInicial(), { tipo: 'ACTUALIZAR_PARTICIPANTES', filtro: 'filtro1', nombres: ['Ana', 'Beto', F1[0]] });
+    e = reducer(e, { tipo: 'ACTUALIZAR_TANDAS', tandas: [
+      { nombre: 'Primera', filtro: 'filtro1', premios: [{ nombre: 'Bicicleta' }, { nombre: 'Licuadora' }] },
+      { nombre: 'Segunda', filtro: 'filtro2', premios: [{ nombre: 'Televisor' }] },
+    ] });
+    e = reducer(e, { tipo: 'ALTERNAR_RETIRO' });
+    e = reducer(e, ganar('Ana', 'filtro1'));
+    e = reducer(e, ganar('Beto', 'filtro1'));
+    expect(tandaActiva(e)?.nombre).toBe('Segunda');
+
+    e = reducer(e, { tipo: 'REINICIAR' });
+    expect(e.ganadores).toEqual([]);
+    expect(e.participantes.filtro1).toEqual(['Ana', 'Beto', F1[0]]);
+    expect(e.tandas.map((t) => t.nombre)).toEqual(['Primera', 'Segunda']);
+    expect(e.tandas.flatMap((t) => t.premios).every((p) => !p.entregado)).toBe(true);
+    expect(e.retiroAutomatico).toBe(false);
+    expect(tandaActiva(e)?.nombre).toBe('Primera');
+    expect(premioActual(e)?.nombre).toBe('Bicicleta');
+  });
+});
